@@ -1,0 +1,6 @@
+.venv/
+*.npz
+.DS_Store
+*.pyc
+docs/
+results/

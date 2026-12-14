@@ -1,0 +1,152 @@
+\section{运动畸变补偿与点云误差分析}
+\label{sec:c-deskew}
+
+\subsection{逐束运动补偿模型}
+
+依据式~\eqref{eq:a-timing}，一帧扫描内各束激光的发射时刻 $t_{k,j}$ 不同，
+因而各原始点 $\mathbf q_{k,j}^{\mathrm{lidar}}$ 所在的雷达坐标系也随小车运动而变化。
+以第 $k$ 帧完整扫描窗口的中点 $t_k^\ast$ 作为统一参考时刻，
+由第~\ref{sec:b-interpolation} 节重建的连续时间位姿曲线得到估计位置 $\widehat{\mathbf p}(t)$
+和估计航向 $\widehat\theta(t)$。按照式~\eqref{eq:a-world} 和式~\eqref{eq:a-ref}，先把原始局部点
+变换到世界系，再变换到参考雷达系，得到
+\begin{align}
+  \widehat{\mathbf q}_{k,j}^{W}
+  &= R\bigl(\widehat\theta(t_{k,j})\bigr)\mathbf q_{k,j}^{\mathrm{lidar}}
+     +\widehat{\mathbf p}(t_{k,j}), \label{eq:c-world}\\
+  \widehat{\mathbf q}_{k,j}^{\mathrm{ref}}
+  &=R\bigl(\widehat\theta(t_k^\ast)\bigr)^{\mathsf T}
+    \bigl(\widehat{\mathbf q}_{k,j}^{W}-\widehat{\mathbf p}(t_k^\ast)\bigr).
+    \label{eq:c-ref}
+\end{align}
+合并上述两次坐标变换。记下标 $j$ 为当前束的时刻，下标 $r$ 为本帧参考时刻，
+省略帧号后，式~\eqref{eq:c-ref} 可写成
+\begin{equation}
+\label{eq:c-relative}
+  \widehat{\mathbf q}_{j}^{\mathrm{ref}}=
+  R(\widehat\theta_r)^{\mathsf T}
+  \left[R(\widehat\theta_j)\mathbf q_{j}^{\mathrm{lidar}}
+  +\widehat{\mathbf p}_j-\widehat{\mathbf p}_r\right].
+\end{equation}
+该式所需数据为原始雷达局部坐标及两个时刻的估计位姿，逐束位姿与帧中参考位姿分别由同一插值曲线在相应时刻求值。
+若 $t_{k,j}=t_k^\ast$，两次旋转互逆且位置差为零，补偿后的点与原始点相同。
+
+同一帧内的所有回波共用该帧的参考位姿，分别按式~\eqref{eq:c-relative} 进行坐标变换。
+补偿结果与式~\eqref{eq:a-ref} 给出的参考真值按帧号和束号逐点对应，各插值方法使用相同的有效回波集合。
+各插值补偿方案的位姿均由同一低频位姿观测序列重建得到，解析位姿用于构造真值位姿补偿对照，真实交点用于几何验证和误差评价。
+
+\subsection{几何验证与误差指标}
+
+为检验坐标变换的正确性，取局部点 $(0,-4)\,\mathrm m$ 和发射位姿 $(1,2,\pi/2)$。
+当参考位姿分别为 $(0,0,0)$ 和 $(2,1,\pi/2)$ 时，解析计算结果依次为 $(5,2)$ 和
+$(1,-3)\,\mathrm m$。数值结果与解析结果的最大点误差为 $2.22\times10^{-16}\,\mathrm m$。
+固定小车于首帧起点位姿重新生成静止回波，未补偿和补偿结果的最大点误差
+分别为 $5.96\times10^{-15}$ 和 $6.40\times10^{-15}\,\mathrm m$。
+在运动工况中，将逐束时刻与帧中时刻的解析位姿直接代入式~\eqref{eq:c-relative}，
+全部 5760 个点的最大欧氏距离误差为 $1.07\times10^{-14}\,\mathrm m$。
+另由真实世界交点 $\mathbf q_{k,j}^{W}$ 和解析帧中位姿独立计算式~\eqref{eq:a-ref}，
+结果与参考点云真值逐点一致。上述几何变换的误差均低于 $10^{-10}\,\mathrm m$ 的数值验证容限。
+
+以估计点和同束回波在帧中坐标系下的真值之间的欧氏距离衡量残余畸变。
+设 $\mathcal V$ 为各方法共同的有效回波索引 $(k,j)$ 的集合，$N=|\mathcal V|$，
+则逐点误差及其均方根误差为
+\begin{equation}
+\label{eq:c-cloud-error}
+  e_{k,j}=\left\|\widehat{\mathbf q}_{k,j}^{\mathrm{ref}}
+             -\mathbf q_{k,j}^{\mathrm{ref}}\right\|_2,\qquad
+  E_{\mathrm{cloud}}=\sqrt{\frac{1}{N}\sum_{(k,j)\in\mathcal V}e_{k,j}^2}.
+\end{equation}
+未补偿情形下，将原始局部点直接视作帧中坐标，其 RMSE 记为 $E_{\mathrm{raw}}$。
+对 $\mathcal V$ 内的误差还统计最大值和 95\% 分位数（P95，采用线性插值），
+以及相对未补偿基线的改善率
+\begin{equation}
+\label{eq:c-improvement}
+  I=100\left(1-\frac{E_{\mathrm{cloud}}}{E_{\mathrm{raw}}}\right)\%.
+\end{equation}
+为避免近零分母导致数值不稳定，改善率仅在 $E_{\mathrm{raw}}>10^{-12}\,\mathrm m$ 时计算。
+单帧与全场景评价分别取 $\mathcal V$ 为指定帧和全部 16 帧的有效回波集合。
+
+\subsection{点云补偿结果}
+
+沿用第~\ref{sec:a-model} 节的解析轨迹与理想测距条件，以
+$4\,\mathrm{Hz}$ 无噪声位姿观测为基准，即在 $0$ 至 $12\,\mathrm s$ 上取 49 个节点。
+比较分段线性、局部三次 Lagrange 和自然三次样条的补偿效果，并设置未补偿和真值位姿补偿作为对照。
+图~\ref{fig:c-overlay} 选择帧号 $k=10$，参考时刻为 $7.22\,\mathrm s$。
+各子图的点按同一参考雷达系显示并使用相同坐标范围。
+该帧未补偿 RMSE 为 $161.30\,\mathrm{mm}$，三种补偿依次降至
+$4.464$、$0.06848$ 和 $0.009575\,\mathrm{mm}$。
+
+\begin{figure}[!ht]
+  \centering
+  \includegraphics[width=0.90\linewidth]{deskew_frame_10.pdf}
+  \caption{第 11 帧（帧号 10）运动畸变补偿对照。空心圆为同束真值，实心点为待比较点云。
+  四幅图均在帧中雷达坐标系绘制，图中 RMSE 仅针对本帧的 360 个有效点。}
+  \label{fig:c-overlay}
+\end{figure}
+
+表~\ref{tab:c-cloud} 给出全部 16 帧、5760 个有效回波的结果。
+在该无噪声基准工况下，自然样条的点云 RMSE 为 $6.59\times10^{-6}\,\mathrm m$，
+相比原始点云降低约 $99.995\%$。真值位姿补偿的残余误差处于浮点舍入误差量级。
+
+\begin{table}[htbp]
+  \centering
+  \caption{4 Hz 无噪声工况的全场景逐点误差}
+  \label{tab:c-cloud}
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabularx}{\linewidth}{@{}Xrrrrr@{}}
+    \toprule
+    方法 & 有效点数 & RMSE/mm & 最大值/mm & P95/mm & 改善率/\% \\
+    \midrule
+    未补偿 & 5760 & 131.518 & 402.000 & 270.286 & 0.000 \\
+    分段线性 & 5760 & 3.464 & 11.549 & 6.694 & 97.366 \\
+    局部三次 Lagrange & 5760 & 0.04856 & 0.18563 & 0.09820 & 99.963 \\
+    自然三次样条 & 5760 & 0.006587 & 0.02826 & 0.01457 & 99.995 \\
+    真值位姿补偿 & 5760 & $2.36\times10^{-12}$ & $1.07\times10^{-11}$ & $4.78\times10^{-12}$ & $\approx100$ \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{位姿插值误差向点云的传播}
+
+记位置误差为 $\delta\mathbf p_j=\widehat{\mathbf p}_j-\mathbf p_j$，
+角误差取最小角差 $\delta\theta_j=\operatorname{atan2}(\sin\Delta_j,\cos\Delta_j)$，
+其中 $\Delta_j=\widehat\theta_j-\theta_j$，参考时刻的误差同理。
+将式~\eqref{eq:c-relative} 与真值变换式相减，得到
+\begin{align*}
+  \widehat{\mathbf q}_j^{\mathrm{ref}}-\mathbf q_j^{\mathrm{ref}}
+  ={}& R(\widehat\theta_r)^{\mathsf T}
+        \left[(R(\widehat\theta_j)-R(\theta_j))\mathbf q_j^{\mathrm{lidar}}
+           +\delta\mathbf p_j-\delta\mathbf p_r\right] \\
+    &+\left(R(\widehat\theta_r)^{\mathsf T}-R(\theta_r)^{\mathsf T}\right)
+      (\mathbf q_j^{W}-\mathbf p_r).
+\end{align*}
+二维旋转矩阵的谱范数为 1，两个旋转之差的谱范数为
+$2|\sin(\delta\theta/2)|\leq|\delta\theta|$。结合三角不等式和
+$\|\mathbf q_j^{\mathrm{lidar}}\|_2=\rho_j$，得到逐点误差上界
+\begin{equation}
+\label{eq:c-bound}
+  e_j\leq
+  \|\delta\mathbf p_j\|_2+\|\delta\mathbf p_r\|_2
+  +\rho_j|\delta\theta_j|
+  +\|\mathbf q_j^{W}-\mathbf p_r\|_2|\delta\theta_r|.
+\end{equation}
+式~\eqref{eq:c-bound} 中两项角误差均随点到相应雷达原点的距离放大。
+参考位姿被整帧各束共用，故其误差会同时影响多个点。
+位置误差还可能在两次变换中相消，例如逐束与参考位姿的相同平移偏差完全抵消。
+对 $4\,\mathrm{Hz}$ 无噪声和 $8\,\mathrm{Hz}$ 含噪声条件下的三种插值补偿结果逐点检验，实测误差均满足式~\eqref{eq:c-bound} 给出的理论上界。
+
+在 $2$、$4$、$8$、$16\,\mathrm{Hz}$ 无噪对照中，自然样条的全场景 RMSE
+依次为 $0.03926$、$0.006587$、$0.0003696$ 和 $0.00003620\,\mathrm{mm}$。
+线性法在 $2$ 和 $4\,\mathrm{Hz}$ 时的全场景 RMSE 分别为 $3.204$ 和 $3.464\,\mathrm{mm}$。
+扫描窗口与采样节点的相对位置改变后，逐束误差与参考误差的抵消程度也会改变，
+因此单纯根据节点加密比例无法推断各级点云误差的变化。
+
+为考察位姿观测噪声对点云补偿的影响，选取第~\ref{sec:b-interpolation} 节所述首次含噪声试验的位姿观测样本，
+在 $8\,\mathrm{Hz}$ 下对同一批 5760 个回波进行补偿，
+线性、局部三次 Lagrange 和自然样条的 RMSE 分别为 $19.43$、$21.68$ 和 $24.70\,\mathrm{mm}$。
+该工况在两个位置分量上分别注入标准差为 $0.015\,\mathrm m$ 的噪声，航向噪声标准差为 $0.3^\circ$。
+当插值节点含噪时，插值精确通过节点也会保留观测扰动，高阶插值在平滑真值上的优势可能减弱。
+上述含噪点云结果反映一次配对试验中的补偿精度，其统计规律仍需结合多次独立扰动下的结果评价。
+
+本研究在二维运动、静态场景、理想测距及已知雷达与车体相对位姿的条件下分析位姿插值误差及其对点云的传播。
+实际激光雷达应用还会受到测距噪声、外参标定误差和时间同步偏差等因素影响，补偿精度需结合相应的测量误差模型进一步评价。

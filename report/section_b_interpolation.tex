@@ -1,0 +1,269 @@
+\section{低频位姿插值与追赶法}
+\label{sec:b-interpolation}
+
+\subsection{低频采样与位姿重建}
+沿用第~\ref{sec:a-model} 节的位姿 $\mathbf s(t)=[x(t),y(t),\theta(t)]^{\mathsf T}$，
+由离散观测 $\{t_i,\mathbf s_i\}_{i=0}^{n}$ 重建连续时间位姿 $\widehat{\mathbf s}(t)$。
+位置以 $\mathrm m$ 为单位，航向以连续弧度表示。三个分量使用同一时间网格并分别插值。
+以下用标量 $f_i$ 表示任一位姿分量在第 $i$ 个节点上的观测值，记
+\begin{equation}
+  h_i=t_{i+1}-t_i>0,\qquad
+  d_i=\frac{f_{i+1}-f_i}{h_i},\qquad 0\le i<n .
+  \label{eq:b-step}
+\end{equation}
+
+本文按照表~\ref{tab:a-conditions} 设置 $2$、$4$、$8$ 和 $16\,\mathrm{Hz}$ 四档位姿采样率。
+同一次含噪试验在不同采样率的相同节点处使用相同扰动，以考察采样间隔与插值方法对估计精度的影响。
+根据式~\eqref{eq:a-timing}，分别在各束激光的发射时刻 $t_{k,j}$ 和每帧参考时刻 $t_k^\ast$
+对重建曲线求值，获得 5760 个逐束位姿估计和 16 个帧中位姿估计，为后续逐点坐标变换提供连续时间位姿。
+
+\subsection{分段线性与局部 Lagrange 插值}
+对 $t\in[t_i,t_{i+1}]$，分段线性插值为
+\begin{equation}
+  P_i^{\mathrm{lin}}(t)=f_i+(t-t_i)d_i .
+  \label{eq:b-linear}
+\end{equation}
+局部 Lagrange 在每个查询区间选取四个连续节点。起始下标为
+$j_i=\min\{\max(i-1,0),\,n-3\}$，对应集合 $J_i=\{j_i,\ldots,j_i+3\}$。
+在端点附近采用最前或最后的四个节点。三次插值写为
+\begin{equation}
+  P_i^{\mathrm{Lag}}(t)=
+  \sum_{j\in J_i} f_j
+  \prod_{\substack{\ell\in J_i\\ \ell\ne j}}\frac{t-t_\ell}{t_j-t_\ell} .
+  \label{eq:b-lagrange}
+\end{equation}
+两种方法在公共节点处再现观测值。局部 Lagrange 的节点集合可随区间改变，样条则通过连续性条件约束一、二阶导数。
+
+\subsection{三次样条方程与边界条件}
+设 $M_i=S''(t_i)$。$S''$ 在每个区间上线性，积分两次并代入 $S(t_i)=f_i$ 和
+$S(t_{i+1})=f_{i+1}$。令 $u=(t_{i+1}-t)/h_i$、$v=(t-t_i)/h_i$，得到
+\begin{equation}
+  S_i(t)=u f_i+v f_{i+1}
+  +\frac{h_i^2}{6}\bigl[(u^3-u)M_i+(v^3-v)M_{i+1}\bigr] .
+  \label{eq:b-cubic}
+\end{equation}
+同一节点使用同一个 $M_i$，因此二阶导数连续。式~\eqref{eq:b-cubic} 的两端一阶导数为
+\begin{align*}
+  S_i'(t_i)     &=d_i-\frac{h_i}{6}(2M_i+M_{i+1}),\\
+  S_i'(t_{i+1}) &=d_i+\frac{h_i}{6}(M_i+2M_{i+1}).
+\end{align*}
+令 $S_{i-1}'(t_i)=S_i'(t_i)$，得到内部节点的三对角方程
+\begin{equation}
+  h_{i-1}M_{i-1}+2(h_{i-1}+h_i)M_i+h_iM_{i+1}
+     =6(d_i-d_{i-1}),\qquad 1\le i<n .
+  \label{eq:b-interior}
+\end{equation}
+
+\paragraph{自然边界}
+设 $M_0=M_n=0$。它规定插值曲线在两端的二阶导数为零。
+
+\paragraph{夹持边界}
+给定 $S'(t_0)=g_0$ 和 $S'(t_n)=g_n$，首末两行分别为
+\begin{equation}
+\begin{aligned}
+  2h_0M_0+h_0M_1 &=6(d_0-g_0),\\
+  h_{n-1}M_{n-1}+2h_{n-1}M_n &=6(g_n-d_{n-1}).
+\end{aligned}
+  \label{eq:b-clamped}
+\end{equation}
+对于端点导数未知的情况，在首、末各四个节点上构造局部三次插值多项式，并以其端点一阶导数估计 $g_0$ 和 $g_n$。
+另以式~\eqref{eq:a-state} 给出的解析端点导数作为夹持边界的无噪声对照。
+
+\subsection{追赶法求解}
+记第 $i$ 行的下、主、上对角系数为 $a_i,b_i,c_i$，右端项为 $r_i$。
+从 $\widetilde b_0=b_0$、$\widetilde r_0=r_0$ 开始，逐行消去下对角元
+\begin{equation}
+\begin{aligned}
+  \lambda_i&=\frac{a_i}{\widetilde b_{i-1}},\\
+  \widetilde b_i&=b_i-\lambda_i c_{i-1},&
+  \widetilde r_i&=r_i-\lambda_i\widetilde r_{i-1},\quad 1\le i\le n .
+\end{aligned}
+  \label{eq:b-thomas-forward}
+\end{equation}
+从末行求得 $M_n=\widetilde r_n/\widetilde b_n$，再回代
+\begin{equation}
+  M_i=\frac{\widetilde r_i-c_iM_{i+1}}{\widetilde b_i},\qquad i=n-1,\ldots,0 .
+  \label{eq:b-thomas-back}
+\end{equation}
+式~\eqref{eq:b-interior} 的内部行和两种边界对应的首末行均严格行对角占优。
+消元与回代所需时间、存储量均随节点数线性增长。$x$、$y$、$\theta$ 共用同一组消元系数，作为三列右端项一并求解。
+
+\subsection{理论误差界}
+设 $f\in C^4[t_0,t_n]$，记 $K_r=\max_t|f^{(r)}(t)|$，且 $h=\max_i h_i$。
+由插值余项，线性插值满足 $\|f-P^{\mathrm{lin}}\|_\infty\le h^2K_2/8$。
+四点 Lagrange 的点值误差满足
+\begin{equation}
+  |f(t)-P_i^{\mathrm{Lag}}(t)|\le\frac{K_4}{4!}\prod_{j\in J_i}|t-t_j| .
+  \label{eq:b-lagrange-error}
+\end{equation}
+四个连续节点和所在区间的跨度至多为 $3h$，所以右端为 $O(h^4)$。
+
+对本实验的等距网格，将 $f''(t_i)$ 代入式~\eqref{eq:b-interior} 并将行除以 $h$，
+Taylor 展开给出 $O(h^2K_4)$ 的内部方程余项。自然边界行的误差至多为
+$B_2=\max\{|f''(t_0)|,|f''(t_n)|\}$。
+夹持边界行除以 $h$ 后，端点斜率误差 $B_1=\max\{|g_0-f'(t_0)|,|g_n-f'(t_n)|\}$
+额外贡献至多 $6B_1/h$。归一化方程的对角占优余量至少为 1，由误差绝对值最大的节点行即可界定
+$\max_i|M_i-f''(t_i)|$。式~\eqref{eq:b-cubic} 中二阶导数误差的权重和至多为 $h^2/8$。
+将式中的 $M_i$ 换为真值 $f''(t_i)$ 所得表达式对三次多项式精确，由 Taylor 展开知其余项为 $O(h^4K_4)$。
+因此存在与 $h$ 无关的常数 $C$，使得
+\begin{equation}
+\begin{aligned}
+  \|f-S_{\mathrm{nat}}\|_\infty &\le C h^4K_4+\frac{h^2}{8}B_2,\\
+  \|f-S_{\mathrm{clamp}}\|_\infty &\le C h^4K_4+\frac{3h}{4}B_1 .
+\end{aligned}
+  \label{eq:b-spline-error}
+\end{equation}
+准确端点斜率对应 $B_1=0$。对于无噪光滑轨迹，四点端点求导有 $B_1=O(h^3)$，故同样得到四阶点值误差界。
+由式~\eqref{eq:a-path} 可知，本研究的解析轨迹满足 $y''(0)=-0.78(0.71)^2\,\mathrm{m/s^2}$，
+因此自然样条在全区间的误差上界包含二阶边界项。
+
+\subsection{算法验证与对比实验设计}
+为验证各数值方法的计算准确性，首先检验四种插值方法在采样节点处的插值精确性。
+采用稠密线性方程组直接求解作为追赶法的独立对照，比较所得解及残差范数 $\|AM-r\|_\infty$。
+另取五个不等距节点，以各段三次多项式的四个系数为未知量，依据两种边界条件分别构造稠密线性方程组，
+并比较所得样条与式~\eqref{eq:b-cubic} 在相同时刻的函数值。
+对于夹持样条，取 $f(t)=t^3$，在 $[0,1]$ 上给定两端斜率 $0$ 和 $3$，验证其三次多项式再现性质。
+上述数值验证均满足 $10^{-12}$ 的绝对误差容限。
+
+在各评价时刻，以 $\Delta x_q$、$\Delta y_q$、$\Delta\theta_q$ 表示估计值与解析真值之差。
+对 $N$ 个评价时刻，分别定义位置和航向均方根误差
+\begin{equation}
+  E_{xy}=\sqrt{\frac{1}{N}\sum_q(\Delta x_q^2+\Delta y_q^2)},\qquad
+  E_\theta=\sqrt{\frac{1}{N}\sum_q\Delta\theta_q^2} .
+  \label{eq:b-rmse}
+\end{equation}
+为区分端点效应与实际扫描区间内的插值误差，分别在全轨迹上按 200 Hz 选取 2401 个等距评价时刻，
+以及在 16 帧扫描的 5760 个激光发射时刻计算误差。各采样率下的评价时刻保持一致。
+无噪声试验同时考察全轨迹与逐束位姿的估计误差，含噪声试验则比较四种插值方法的逐束误差。
+
+\subsection{无噪声条件下的收敛性与边界效应}
+$2$、$4$、$8$ 和 $16\,\mathrm{Hz}$ 的试验均采用同一解析轨迹。
+设 $E_h$ 为步长 $h$ 对应的误差指标，步长减半时的经验收敛阶按 $p=\log_2(E_h/E_{h/2})$ 计算。
+表~\ref{tab:b-clean} 给出全轨迹的位置误差，表~\ref{tab:b-clean-beam} 对照两档中间采样率的逐束位置和航向误差。
+
+\begin{table}[htbp]
+  \centering
+  \caption{无噪全轨迹位置 RMSE（$\mathrm m$）}
+  \label{tab:b-clean}
+  \small
+  \begin{tabular}{lrrrr}
+    \toprule
+    方法 & 2 Hz & 4 Hz & 8 Hz & 16 Hz\\
+    \midrule
+    线性 & $8.99\times10^{-3}$ & $2.25\times10^{-3}$ & $5.64\times10^{-4}$ & $1.41\times10^{-4}$\\
+    局部 Lagrange & $2.56\times10^{-4}$ & $1.58\times10^{-5}$ & $9.85\times10^{-7}$ & $6.13\times10^{-8}$\\
+    自然样条 & $9.05\times10^{-4}$ & $1.58\times10^{-4}$ & $2.79\times10^{-5}$ & $4.92\times10^{-6}$\\
+    夹持样条（估计斜率） & $8.99\times10^{-5}$ & $4.08\times10^{-6}$ & $2.00\times10^{-7}$ & $1.01\times10^{-8}$\\
+    夹持样条（解析斜率） & $2.59\times10^{-5}$ & $1.56\times10^{-6}$ & $9.65\times10^{-8}$ & $6.02\times10^{-9}$\\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+根据表~\ref{tab:b-clean} 的未舍入数据，8 至 16 Hz 间，线性、局部 Lagrange 和解析斜率夹持样条的位置误差经验收敛阶分别约为
+$2.00$、$4.01$ 和 $4.00$。自然样条的全轨迹位置 RMSE 经验收敛阶约为 $2.50$，同期位置最大误差从
+$3.01\times10^{-4}\,\mathrm m$ 降至 $7.53\times10^{-5}\,\mathrm m$，与式~\eqref{eq:b-spline-error} 的二阶边界项相符。
+8 Hz 下，估计斜率和解析斜率夹持样条的全轨迹位置 RMSE 分别为 $2.00\times10^{-7}\,\mathrm m$ 和
+$9.65\times10^{-8}\,\mathrm m$，给出了端点导数来源对全程误差的影响。
+
+\newpage
+\begin{table}[!ht]
+  \centering
+  \caption{无噪逐束位置和航向 RMSE}
+  \label{tab:b-clean-beam}
+  \small
+  \begin{tabular}{lrrrr}
+    \toprule
+    & \multicolumn{2}{c}{4 Hz} & \multicolumn{2}{c}{8 Hz}\\
+    \cmidrule(lr){2-3}\cmidrule(lr){4-5}
+    方法 & 位置（$\mathrm m$） & 航向（$\mathrm{rad}$） & 位置（$\mathrm m$） & 航向（$\mathrm{rad}$）\\
+    \midrule
+    线性 & $2.08\times10^{-3}$ & $1.17\times10^{-3}$ & $5.96\times10^{-4}$ & $3.36\times10^{-4}$\\
+    局部 Lagrange & $1.42\times10^{-5}$ & $1.57\times10^{-5}$ & $1.03\times10^{-6}$ & $1.13\times10^{-6}$\\
+    自然样条 & $1.35\times10^{-6}$ & $1.51\times10^{-6}$ & $1.01\times10^{-7}$ & $1.12\times10^{-7}$\\
+    夹持样条（估计斜率） & $1.35\times10^{-6}$ & $1.51\times10^{-6}$ & $1.01\times10^{-7}$ & $1.12\times10^{-7}$\\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+自然样条在 8 Hz 的逐束位置 RMSE 为 $1.01\times10^{-7}\,\mathrm m$，全轨迹位置 RMSE 为
+$2.79\times10^{-5}\,\mathrm m$。扫描区间位于轨迹中部，两种样条在表~\ref{tab:b-clean-beam} 的精度下给出相同数值。
+全轨迹结果则保留了端部对误差统计的影响。
+
+\subsection{含噪声条件下的重复试验分析}
+按照第~\ref{sec:a-model} 节的噪声模型进行 24 次重复试验。在每次试验中，四档采样率共享同一基准网格中的随机扰动，
+四种插值方法均在相同的 5760 个激光发射时刻进行误差评价，由此形成 384 次逐束误差计算。
+每种方法与采样率的组合均有 $K=24$ 个位置或航向 RMSE 值，记为 $E_\nu$。
+表~\ref{tab:b-noisy} 给出相应的样本均值和样本标准差
+\begin{equation}
+  \overline E=\frac{1}{K}\sum_{\nu=1}^{K}E_\nu,\qquad
+  s_E=\sqrt{\frac{1}{K-1}\sum_{\nu=1}^{K}(E_\nu-\overline E)^2} .
+  \label{eq:b-noisy-mean-std}
+\end{equation}
+
+\begin{table}[htbp]
+  \centering
+  \caption{24 组含噪试验的逐束 RMSE（均值 $\pm$ 样本标准差）}
+  \label{tab:b-noisy}
+  \small
+  \begin{tabular}{lrrrr}
+    \toprule
+    方法 & 2 Hz & 4 Hz & 8 Hz & 16 Hz\\
+    \midrule
+    \multicolumn{5}{l}{位置 RMSE（$\mathrm{mm}$）}\\
+    线性 & $20.39\pm3.00$ & $18.54\pm2.02$ & $17.52\pm1.65$ & $17.72\pm1.16$\\
+    局部 Lagrange & $18.17\pm2.48$ & $19.64\pm2.21$ & $18.92\pm1.81$ & $19.15\pm1.26$\\
+    自然样条 & $19.70\pm2.54$ & $20.74\pm2.29$ & $20.07\pm1.94$ & $20.36\pm1.33$\\
+    夹持样条（估计斜率） & $19.70\pm2.54$ & $20.74\pm2.29$ & $20.07\pm1.94$ & $20.36\pm1.33$\\
+    \addlinespace
+    \multicolumn{5}{l}{航向 RMSE（$\mathrm{mrad}$）}\\
+    线性 & $7.69\pm0.93$ & $4.57\pm0.72$ & $4.17\pm0.62$ & $4.22\pm0.49$\\
+    局部 Lagrange & $4.07\pm0.74$ & $4.68\pm0.86$ & $4.49\pm0.67$ & $4.57\pm0.52$\\
+    自然样条 & $4.46\pm0.83$ & $4.96\pm0.93$ & $4.79\pm0.68$ & $4.88\pm0.54$\\
+    夹持样条（估计斜率） & $4.46\pm0.83$ & $4.96\pm0.93$ & $4.79\pm0.68$ & $4.88\pm0.54$\\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+2 Hz 下，局部 Lagrange 的平均位置和航向误差分别为 $18.17\,\mathrm{mm}$ 和 $4.07\,\mathrm{mrad}$，
+在 24 次重复试验中分别有 20 次和 24 次优于同采样率的线性插值。4、8 和 16 Hz 下，线性的两项均值均为同采样率最低。
+其中 8 Hz 的线性位置均值 $17.52\,\mathrm{mm}$ 为表中最小值。
+
+\clearpage
+\subsection{采样率加密的配对比较}
+图~\ref{fig:b-rmse-comparison} 展示两类工况的插值误差随采样率的变化。
+无噪全轨迹的误差随采样加密持续下降。在上述位姿噪声水平下，四种方法从 8 Hz 加密至 16 Hz 后，
+平均位置与航向误差均小幅回升。
+
+\begin{figure}[!ht]
+  \centering
+  \includegraphics[width=0.88\linewidth]{pose_error_comparison.pdf}
+  \caption{位姿插值误差随采样率变化。上排为无噪全轨迹，纵轴为对数刻度。下排为 24 组含噪试验的逐束 RMSE 均值。
+  夹持样条的斜率由样本估计，两条样条曲线在含噪逐束对比中接近重合。}
+  \label{fig:b-rmse-comparison}
+\end{figure}
+
+表~\ref{tab:b-paired} 统计采样率加密后误差降低的配对试验次数。线性法从 4 Hz 加密至 8 Hz 时，
+有 20 次试验的位置误差降低，24 次试验的平均位置 RMSE 下降 $1.02\,\mathrm{mm}$。
+继续加密至 16 Hz 时，仅有 9 次试验的位置误差下降，位置 RMSE 的样本标准差从
+$1.65\,\mathrm{mm}$ 降至 $1.16\,\mathrm{mm}$，说明试验间波动有所减小。
+
+\begin{table}[!ht]
+  \centering
+  \caption{相邻采样率加密后 RMSE 降低的试验次数（位置，航向）}
+  \label{tab:b-paired}
+  \small
+  \begin{tabular}{lccc}
+    \toprule
+    方法 & $2\to4\,\mathrm{Hz}$ & $4\to8\,\mathrm{Hz}$ & $8\to16\,\mathrm{Hz}$\\
+    \midrule
+    线性 & $(15,23)$ & $(20,23)$ & $(9,11)$\\
+    局部 Lagrange & $(10,6)$ & $(16,15)$ & $(10,9)$\\
+    自然样条 & $(10,8)$ & $(17,14)$ & $(10,11)$\\
+    夹持样条（估计斜率） & $(10,8)$ & $(17,14)$ & $(10,11)$\\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+前两次含噪试验中，线性法从 4 Hz 加密至 8 Hz 的位置误差经验阶为 $0.29$ 和 $0.12$。
+含噪误差比受随机扰动影响，本文依据无噪试验估计收敛阶。
+两种样条的逐束估计精度接近，故下一节选取自然样条与线性、局部 Lagrange 插值进行点云补偿比较。

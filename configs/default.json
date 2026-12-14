@@ -1,0 +1,7 @@
+{
+  "deskew": {
+    "baseline_rate_hz": 4,
+    "rates_hz": [2, 4, 8, 16],
+    "plot_frame_id": 10
+  }
+}

@@ -1,0 +1,167 @@
+\section{运动轨迹与二维激光雷达仿真模型}
+\label{sec:a-model}
+
+\subsection{问题描述与坐标约定}
+
+移动小车在激光雷达完成一帧扫描期间会持续平移和转动。同一帧中的各束激光在不同时刻发射，记录的原始点分别属于发射时刻的雷达坐标系。若直接叠加这些回波，同一面墙上的测量点将产生位置偏差。为量化运动畸变，本文利用解析位姿与已知室内几何构建二维扫描仿真模型，并以同一批回波在帧中坐标系下的真实位置作为误差评价基准。
+
+仿真采用二维平面、静态障碍物与理想单次回波模型。以房间左下角为世界坐标系 $\{W\}$ 的原点，$x$ 轴向右，$y$ 轴向上。雷达与车体平面坐标系共原点、共朝向。航向角 $\theta$ 从世界 $+x$ 轴逆时针量起，以弧度计，并保留连续值。全文用 $\mathbf p(t)$ 表示小车在世界坐标系中的位置，用 $\mathbf q$ 表示激光回波点。
+
+\subsection{小车运动轨迹与状态方程}
+
+定义小车位姿状态 $\mathbf s(t)=[x(t),y(t),\theta(t)]^{\mathsf T}$，其中 $\mathbf p(t)=[x(t),y(t)]^{\mathsf T}$ 的单位为 $\mathrm m$，时间 $t$ 的单位为 $\mathrm s$。在 $0\le t\le12\,\mathrm s$ 内，构造同时具有非匀速平移和转动的解析轨迹
+\begin{equation}
+\label{eq:a-path}
+\begin{aligned}
+x(t)&=4.0+0.36t+0.62\sin(0.82t),\\
+y(t)&=4.0+0.21t+0.78\cos(0.71t),\\
+\theta(t)&=0.48t+0.33\sin(1.06t)+0.17\sin(0.58t).
+\end{aligned}
+\end{equation}
+位置式中的常量和振幅以 $\mathrm m$ 计，线性项系数以 $\mathrm{m/s}$ 计。航向的线性项系数以 $\mathrm{rad/s}$ 计，振幅以 $\mathrm{rad}$ 计。三角函数的角频率以 $\mathrm{rad/s}$ 计。线性项决定总体平移和转动趋势，周期项引入随时间变化的速度和角速度。
+
+对式~\eqref{eq:a-path} 求导，得到由时间驱动的运动学状态方程及初值
+\begin{equation}
+\label{eq:a-state}
+\begin{aligned}
+\dot{\mathbf s}(t)&=
+\begin{bmatrix}
+0.36+0.62(0.82)\cos(0.82t)\\
+0.21-0.78(0.71)\sin(0.71t)\\
+0.48+0.33(1.06)\cos(1.06t)+0.17(0.58)\cos(0.58t)
+\end{bmatrix},&
+\mathbf s(0)&=\begin{bmatrix}4.00\\4.78\\0\end{bmatrix}.
+\end{aligned}
+\end{equation}
+前两分量为世界坐标系的速度，单位为 $\mathrm{m/s}$，第三分量为角速度，单位为 $\mathrm{rad/s}$。本模型独立指定平移和航向，用于描述小车在各时刻的位姿。仿真直接代入解析式获取位姿真值。
+
+为分析样条端点条件对插值误差的影响，进一步求得解析二阶导数
+\begin{equation}
+\label{eq:a-acceleration}
+\ddot{\mathbf s}(t)=
+\begin{bmatrix}
+-0.62(0.82)^2\sin(0.82t)\\
+-0.78(0.71)^2\cos(0.71t)\\
+-0.33(1.06)^2\sin(1.06t)-0.17(0.58)^2\sin(0.58t)
+\end{bmatrix}.
+\end{equation}
+前两分量的单位为 $\mathrm{m/s^2}$，第三分量的单位为 $\mathrm{rad/s^2}$。根据 $|\sin(\cdot)|,|\cos(\cdot)|\le1$，全程有 $3.38\le x(t)\le8.94$、$3.22\le y(t)\le7.30$，单位为 $\mathrm m$。对照表~\ref{tab:a-room} 可知，该包围矩形和场景障碍物互不相交，可据此确认点模型的雷达原点全程位于自由空间。
+
+\subsection{室内房间与障碍物建模}
+
+房间平面尺寸为 $14\,\mathrm m\times12\,\mathrm m$，边界由顶点 $(0,0)$、$(14,0)$、$(14,12)$ 和 $(0,12)$ 依次连接。房间内部配置三块矩形障碍物、一块 L 形障碍物、两个圆形障碍物和三段隔断，布局及小车轨迹如图~\ref{fig:a-room} 所示。矩形、L 形障碍物和外墙的边界以相邻顶点之间的有限线段表示，隔断由两个端点确定，圆形障碍物由圆心与半径确定。场景共包含 25 条有限线段和 2 条圆形边界。各边界的几何参数见表~\ref{tab:a-room}，坐标和长度单位为 $\mathrm m$。
+
+\begin{table}[htbp]
+  \centering
+  \caption{室内场景几何参数}
+  \label{tab:a-room}
+  \small
+  \begin{tabularx}{\linewidth}{@{}p{0.22\linewidth}X@{}}
+    \toprule
+    场景元素 & 世界坐标系中的定义\\
+    \midrule
+    外墙 & 矩形区域 $[0,14]\times[0,12]$ 的四条边\\
+    三块矩形障碍物 & $(1.0,7.5,2.2,1.4)$、$(10.5,2.0,2.0,1.5)$、$(10.8,8.0,1.8,2.0)$，各四元组依次给出左下角坐标、宽和高\\
+    L 形障碍物 & 顶点依次为 $(5,9)$、$(6,9)$、$(6,10.5)$、$(7,10.5)$、$(7,11.2)$、$(5,11.2)$，首尾闭合\\
+    两个圆形障碍物 & 圆心及半径分别为 $(2.0,4.0,0.65)$ 和 $(8.0,10.0,0.80)$\\
+    三段隔断 & $(3.8,0)$ 至 $(3.8,2.5)$、$(9.5,0)$ 至 $(9.5,3.2)$、$(11,5.5)$ 至 $(14,5.5)$\\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.72\linewidth]{room_scene.png}
+  \caption{房间模型和小车平面轨迹。蓝色虚线为式~\eqref{eq:a-path} 的位置轨迹，橙色射线示意在初始位姿的可见回波。联合仿真实验按发射时间逐束更新位姿。}
+  \label{fig:a-room}
+\end{figure}
+
+\subsection{逐束扫描、最近交点与坐标变换}
+
+设帧号 $k=0,\ldots,15$，帧内束号 $j=0,\ldots,359$。首帧在 $s_0=2.13\,\mathrm s$ 起扫，相邻帧起扫间隔 $\Delta T=0.50\,\mathrm s$。每帧扫描时长为 $T_{\mathrm s}=0.18\,\mathrm s$，束数为 $N_{\mathrm b}=360$。起扫时刻 $s_k$、逐束时刻 $t_{k,j}$、帧中参考时刻 $t_k^\ast$ 和局部方位角 $\phi_j$ 定义为
+\begin{equation}
+\label{eq:a-timing}
+\begin{aligned}
+s_k&=s_0+k\Delta T,& t_{k,j}&=s_k+\frac{j}{N_{\mathrm b}}T_{\mathrm s},\\
+t_k^\ast&=s_k+\frac{T_{\mathrm s}}2,& \phi_j&=\frac{2\pi j}{N_{\mathrm b}}.
+\end{aligned}
+\end{equation}
+相邻束间隔 $0.50\,\mathrm{ms}$，角间隔 $1^\circ$。首帧第 $0$ 束在 $2.1300\,\mathrm s$ 发射，第 $359$ 束在 $2.3095\,\mathrm s$ 发射，参考时刻为 $2.2200\,\mathrm s$。式~\eqref{eq:a-timing} 的参考时刻取完整扫描窗口的中点。
+
+\paragraph{射线与有限线段求交}
+对任一束，记 $\mathbf o=\mathbf p(t_{k,j})$，$\alpha=\theta(t_{k,j})+\phi_j$，单位方向 $\mathbf d=[\cos\alpha,\sin\alpha]^{\mathsf T}$。世界坐标系中的射线写为 $\mathbf o+\lambda\mathbf d$，其中 $\lambda\ge0$，单位为 $\mathrm m$。对于端点为 $\mathbf a,\mathbf b$ 的墙段，记 $\mathbf v=\mathbf b-\mathbf a$，则交点满足 $\mathbf o+\lambda\mathbf d=\mathbf a+u\mathbf v$。定义二维叉积 $\mathbf f\times\mathbf g=f_xg_y-f_yg_x$。当 $\mathbf d\times\mathbf v$ 非零时，联立二元线性方程求得
+\begin{equation}
+\label{eq:a-segment}
+\lambda=\frac{(\mathbf a-\mathbf o)\times\mathbf v}{\mathbf d\times\mathbf v},
+\qquad
+u=\frac{(\mathbf a-\mathbf o)\times\mathbf d}{\mathbf d\times\mathbf v}.
+\end{equation}
+仅保留 $\lambda\ge0$ 且 $0\le u\le1$ 的交点。当 $|\mathbf d\times\mathbf v|<10^{-12}\,\mathrm m$ 时，将射线与线段视为近似平行，略去相应的求交运算。
+
+\paragraph{射线与圆形障碍物求交}
+设圆心为 $\mathbf c$、半径为 $r_c$，令 $\mathbf m=\mathbf o-\mathbf c$。将射线代入 $\|\mathbf o+\lambda\mathbf d-\mathbf c\|_2^2=r_c^2$ 得
+\begin{equation}
+\label{eq:a-circle}
+\lambda^2+2(\mathbf m^{\mathsf T}\mathbf d)\lambda+
+\mathbf m^{\mathsf T}\mathbf m-r_c^2=0.
+\end{equation}
+当简化判别式 $(\mathbf m^{\mathsf T}\mathbf d)^2-\mathbf m^{\mathsf T}\mathbf m+r_c^2\ge0$ 时，计算实根并保留非负根。遍历所有场景边界，取量程内最小的非负候选距离作为理想测距 $\rho_{k,j}$。仿真量程上限设为 $20\,\mathrm m$，本场景外墙闭合且对角线约为 $18.44\,\mathrm m$，生成的 5760 束均有有效返回。例如，从 $(4,3)\,\mathrm m$ 沿世界 $+x$ 轴发射，离发射点最近的前方交点位于 $x=9.5\,\mathrm m$ 的隔断上，测距为 $5.50\,\mathrm m$。
+
+\paragraph{原始点、世界交点与补偿真值}
+设旋转矩阵
+$R(\theta)=\bigl[\begin{smallmatrix}\cos\theta&-\sin\theta\\\sin\theta&\cos\theta\end{smallmatrix}\bigr]$。
+同一束回波的三个坐标表示为
+\begin{align}
+\mathbf q_{k,j}^{\mathrm{lidar}}&=\rho_{k,j}[\cos\phi_j,\sin\phi_j]^{\mathsf T}, \label{eq:a-local}\\
+\mathbf q_{k,j}^{W}&=\mathbf p(t_{k,j})+\rho_{k,j}\mathbf d
+=\mathbf p(t_{k,j})+R(\theta(t_{k,j}))\mathbf q_{k,j}^{\mathrm{lidar}}, \label{eq:a-world}\\
+\mathbf q_{k,j}^{\mathrm{ref}}&=R(\theta(t_k^\ast))^{\mathsf T}
+\bigl(\mathbf q_{k,j}^{W}-\mathbf p(t_k^\ast)\bigr). \label{eq:a-ref}
+\end{align}
+式~\eqref{eq:a-local} 表示雷达原始观测，式~\eqref{eq:a-world} 表示世界坐标系中的几何交点，式~\eqref{eq:a-ref} 表示同一交点在帧中雷达坐标系下的真值。为比较原始点云与真实场景，将整帧原始回波统一按帧中位姿转换到世界坐标系。图~\ref{fig:a-scan} 展示了未补偿的运动畸变在墙面和障碍物边缘的分布。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.88\linewidth]{raw_distortion_frame_06.pdf}
+  \caption{第七帧在房间坐标系中的点云对照。空心方框为几何交点，蓝点使用同一个帧中位姿显示，保留了未补偿的运动畸变。}
+  \label{fig:a-scan}
+\end{figure}
+
+\subsection{仿真条件与几何验证}
+
+主要仿真条件见表~\ref{tab:a-conditions}。为评价全轨迹插值精度，每隔 $0.005\,\mathrm s$ 计算一次解析位姿作为真值，逐束位姿则直接按式~\eqref{eq:a-path} 在 $t_{k,j}$ 处求值。低频位姿采用 16 Hz 等距基准网格，分别每隔 $8$、$4$、$2$、$1$ 个采样间隔取点，得到 $2$、$4$、$8$、$16$ Hz 的位姿观测序列。含噪试验在基准网格各节点的 $x$、$y$、$\theta$ 分量上叠加独立的零均值高斯噪声，再按相同规则抽取节点。由此保证不同采样率下公共节点的扰动一致。航向噪声的标准差为 $\pi/600\,\mathrm{rad}$。
+
+\begin{table}[htbp]
+  \centering
+  \caption{联合仿真的实验参数}
+  \label{tab:a-conditions}
+  \small
+  \begin{tabularx}{\linewidth}{@{}p{0.24\linewidth}p{0.34\linewidth}X@{}}
+    \toprule
+    参数 & 取值 & 说明\\
+    \midrule
+    轨迹时域与\newline 真值采样间隔 & $[0,12]\,\mathrm s$，$0.005\,\mathrm s$ & 全轨迹误差评价\\
+    房间内尺寸 & $14\,\mathrm m\times12\,\mathrm m$ & 封闭静态室内场景\\
+    扫描序列 & 首帧 $2.13\,\mathrm s$，间隔 $0.50\,\mathrm s$，共 16 帧 & 逐束位姿与点云误差评价\\
+    帧内采样 & $0.18\,\mathrm s$，360 束，逐束间隔 $0.50\,\mathrm{ms}$ & 帧内时间与角度采样\\
+    测距设置 & 量程上限 $20\,\mathrm m$，噪声标准差 $0\,\mathrm m$ & 理想测距仿真\\
+    位姿采样率 & $2$、$4$、$8$、$16\,\mathrm{Hz}$ & 比较不同节点密度下的插值精度\\
+    位姿噪声标准差 & $x$、$y$ 各为 $0.015\,\mathrm m$，航向为 $0.30^\circ$ & 24 次重复试验\newline 根随机种子 20261202\\
+    计算精度 & 64 位浮点数（双精度） & 插值、坐标变换和误差统计\\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+数值计算采用 Python 和 NumPy 实现，结果图形由 Matplotlib 绘制。仿真共获得 16 帧、5760 个有效回波。
+对于每一束激光，原始局部点、世界坐标系中的几何交点和帧中坐标系下的真值通过帧号 $k$ 和束号 $j$ 一一对应，为比较各插值方法的补偿精度提供统一的几何基准。
+
+为检验射线求交的准确性，利用二元线性方程组和圆心投影法独立计算所有射线与场景边界的最近交点，所得测距与原结果相比，最大绝对差为 $8.26\times10^{-14}\,\mathrm m$。利用解析位姿将原始回波逐束变换到世界坐标系，再变换到帧中雷达坐标系，与式~\eqref{eq:a-ref} 的真值相比，最大坐标分量差为 $9.77\times10^{-15}\,\mathrm m$。另将小车固定于首帧起点位姿重新进行静止扫描，此时原始点与帧中真值的最大坐标分量差为 $5.33\times10^{-15}\,\mathrm m$。上述误差均处于浮点舍入误差量级。
+
+将原始回波的局部坐标直接视作帧中坐标时，未补偿点云的均方根误差为
+\begin{equation}
+E_{\mathrm{raw}}=
+\sqrt{\frac{1}{16N_{\mathrm b}}\sum_{k=0}^{15}\sum_{j=0}^{N_{\mathrm b}-1}
+\left\|\mathbf q_{k,j}^{\mathrm{lidar}}-\mathbf q_{k,j}^{\mathrm{ref}}\right\|_2^2}
+\approx0.132\,\mathrm m.
+\end{equation}
+该误差反映了理想测距条件下小车帧内运动引起的几何畸变，作为后续评估运动补偿效果的比较基准。

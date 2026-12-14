@@ -1,0 +1,26 @@
+{
+  "trajectory_start_s": 0.0,
+  "trajectory_end_s": 12.0,
+  "truth_step_s": 0.005,
+  "room_size_m": [
+    14.0,
+    12.0
+  ],
+  "first_scan_s": 2.13,
+  "frame_interval_s": 0.5,
+  "frame_count": 16,
+  "scan_duration_s": 0.18,
+  "beams_per_frame": 360,
+  "max_range_m": 20.0,
+  "range_noise_std_m": 0.0,
+  "pose_rates_hz": [
+    2,
+    4,
+    8,
+    16
+  ],
+  "pose_noise_trials": 24,
+  "root_seed": 20261202,
+  "position_noise_std_m": 0.015,
+  "yaw_noise_std_deg": 0.3
+}

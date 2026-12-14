@@ -1,0 +1,23 @@
+%! TeX program = xelatex
+\documentclass[UTF8,a4paper,zihao=-4,fontset=fandol]{ctexart}
+\usepackage{amsmath,amssymb,graphicx,booktabs,tabularx,geometry}
+\usepackage[font=small,labelsep=quad]{caption}
+\usepackage[hidelinks,unicode]{hyperref}
+\geometry{left=25mm,right=25mm,top=23mm,bottom=23mm}
+\graphicspath{{../}{../data/experiment/}}
+\ctexset{
+  section={format=\Large\bfseries,beforeskip=12pt,afterskip=7pt},
+  subsection={format=\large\bfseries,beforeskip=9pt,afterskip=5pt}
+}
+
+\begin{document}
+\begin{center}
+  {\large\bfseries 数值分析课程设计报告\par}
+  \vspace{0.45em}
+  {\Large\bfseries 基于分段三次样条插值的激光雷达\\[0.15em]
+  连续时间轨迹重建与运动畸变补偿\par}
+\end{center}
+\input{section_a_model.tex}
+\input{section_b_interpolation.tex}
+\input{section_c_deskew.tex}
+\end{document}
