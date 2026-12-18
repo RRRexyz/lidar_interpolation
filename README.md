@@ -98,23 +98,22 @@ python run_pose_interpolation.py evaluate
 
 ### 环境与复跑
 
-当前项目由 Python 3.14、NumPy 和 Matplotlib 组成，依赖版本锁定在 `uv.lock`。从工程根目录运行以下命令。
+项目使用 Python 3.14，依赖 NumPy 和 Matplotlib（版本要求见 `pyproject.toml`）。若尚未安装依赖，可执行 `python -m pip install "numpy>=2.5.5" "matplotlib>=3.11.2"`。在准备好的 Python 环境中，从工程根目录运行以下命令。
 
-```bash
-uv sync --locked
-uv run --locked python make_sample_scan.py
-uv run --locked python check_scan_walls.py
-uv run --locked python run_joint_simulation.py
-uv run --locked python -m unittest -v test_pose_interpolation test_deskew
+```powershell
+python make_sample_scan.py
+python check_scan_walls.py
+python run_joint_simulation.py
+python -m unittest -v test_pose_interpolation test_deskew
 ```
 
 Git 忽略 `*.npz`，因此新克隆的仓库需要生成 A 的输入。若默认输入目录中的三个 NPZ 全部缺失，直接执行 C 的命令也可自动在本次输出目录的 `inputs/` 下完整生成它们。若部分输入缺失，或指定了不完整的 `--data-dir`，程序会列出缺失项及完整重建命令。提交数据包时请把生成的 NPZ 一并打包。
 
-```bash
-uv run --locked python run_deskew.py --suite smoke --out results/c/smoke
-uv run --locked python run_deskew.py --suite core --out results/c/core
-uv run --locked python run_deskew.py --suite full --out results/c/full
-uv run --locked python run_deskew.py --suite core --rate 8 --trial 0 --frame 6 --out results/c/noisy
+```powershell
+python run_deskew.py --suite smoke --out results/c/smoke
+python run_deskew.py --suite core --out results/c/core
+python run_deskew.py --suite full --out results/c/full
+python run_deskew.py --suite core --rate 8 --trial 0 --frame 6 --out results/c/noisy
 ```
 
 三档范围均执行 E0 手算、静止和真值闭环检查，以及 E4 点云误差统计。默认配置来自 `configs/default.json`。
@@ -149,25 +148,6 @@ D 组可直接调用 `from run_deskew import run_case, score_cloud`。`run_case(
 
 仅凭保存的点云也能生成论文图。以下命令生成合并报告需要的帧号 10 图件。
 
-```bash
-uv run --locked python plot_deskew.py --clouds results/c/core/clean_04hz/clouds.npz --frame 10 --output report/deskew_frame_10.pdf
-```
-
-更多接口、数学公式和验收标准见 [C 部分开发计划](docs/C部分开发计划.md)。实际复跑结果与交接清单见 [C 部分开发与验证记录](docs/C部分开发与验证记录.md)。
-
-## 课程设计报告
-
-`report/design_report_a.tex` 依次引入 A、B、C 的正文，`report/design_report_a.pdf` 为合并版。若要重新生成图件和编译报告，从工程目录使用以下命令。
-
 ```powershell
-python plot_joint_scan.py --frame 6 --output data/experiment/raw_distortion_frame_06.pdf
-python run_pose_interpolation.py evaluate
-python build_pose_comparison.py
-python run_deskew.py --suite core --out results/c/core
 python plot_deskew.py --clouds results/c/core/clean_04hz/clouds.npz --frame 10 --output report/deskew_frame_10.pdf
-Set-Location report
-xelatex design_report_a.tex
-xelatex design_report_a.tex
 ```
-
-macOS / Linux 进入报告目录可用 `cd report`，安装了 XeLaTeX 时执行同样的两条编译命令。装有 Tectonic 的环境也可以在报告目录执行 `tectonic design_report_a.tex`，由其自动处理交叉引用。
